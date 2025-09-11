@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generatore Ricette per KitchenOwl</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f7f9;
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .container {
+            background-color: #ffffff;
+            padding: 30px 40px;
+            border-radius: 8px;
+            box-shadow: 0 4px D12px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 600px;
+            box-sizing: border-box;
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-top: 0;
+            margin-bottom: 30px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        input[type="text"], textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #dcdfe6;
+            border-radius: 4px;
+            font-size: 16px;
+            box-sizing: border-box;
+            transition: border-color 0.3s;
+        }
+        input[type="text"]:focus, textarea:focus {
+            border-color: #3498db;
+            outline: none;
+        }
+        textarea {
+            min-height: 150px;
+            resize: vertical;
+        }
+        .separator {
+            text-align: center;
+            margin: 20px 0;
+            color: #8492a6;
+            font-weight: 600;
+        }
+        button {
+            width: 100%;
+            padding: 15px;
+            background-color: #3498db;
+            color: #ffffff;
+            border: none;
+            border-radius: 4px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        button:disabled {
+            background-color: #a0c4e8;
+            cursor: not-allowed;
+        }
+        #result {
+            margin-top: 30px;
+            padding: 15px;
+            border-radius: 4px;
+            text-align: center;
+            word-wrap: break-word;
+            display: none; /* Inizialmente nascosto */
+        }
+        .success {
+            background-color: #e8f5e9;
+            border: 1px solid #a5d6a7;
+        }
+        .error {
+            background-color: #ffebee;
+            border: 1px solid #e57373;
+        }
+        #result a {
+            color: #1e88e5;
+            font-weight: 600;
+            text-decoration: none;
+        }
+        #result a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Generatore Ricette per KitchenOwl</h1>
+        
+        <form id="recipeForm">
+            <div class="form-group">
+                <label for="url">1. Incolla il link a una ricetta</label>
+                <input type="text" id="url" name="url" placeholder="https://www.sito-ricette.it/...">
+            </div>
+
+            <div class="separator">OPPURE</div>
+
+            <div class="form-group">
+                <label for="text">2. Incolla il testo (o Markdown) di una ricetta</label>
+                <textarea id="text" name="text" placeholder="Titolo: Torta di Mele..."></textarea>
+            </div>
+
+            <button type="submit" id="submitBtn">Genera Pagina Ricetta</button>
+        </form>
+
+        <div id="result"></div>
+    </div>
+
+    <script>
+        const recipeForm = document.getElementById('recipeForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const resultDiv = document.getElementById('result');
+        const urlInput = document.getElementById('url');
+        const textInput = document.getElementById('text');
+
+        // !!! --- MODIFICA QUESTA RIGA CON IL TUO WEBHOOK URL --- !!!
+        const webhookUrl = 'https://n8n.eddygarden.com/webhook/webhook-kitchenowl'; 
+        // !!! ---------------------------------------------------- !!!
+
+        recipeForm.addEventListener('submit', async function(event) {
+            event.preventDefault(); // Impedisce il ricaricamento della pagina
+
+            const urlValue = urlInput.value.trim();
+            const textValue = textInput.value.trim();
+
+            if (!urlValue && !textValue) {
+                alert('Per favore, inserisci un URL o il testo della ricetta.');
+                return;
+            }
+
+            // Mostra un feedback visivo e disabilita il pulsante
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Generazione in corso...';
+            resultDiv.style.display = 'none';
+            resultDiv.className = '';
+
+            try {
+                // Invia i dati al webhook di n8n
+                const response = await fetch(webhookUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    // Crea il corpo della richiesta con i dati del form nel formato corretto
+                    body: JSON.stringify({
+                        url: urlValue,
+                        text: textValue
+                    }),
+                });
+
+                const result = await response.json();
+
+                // Controlla se la risposta HTTP è un successo (es. 200) o un errore (es. 400)
+                if (!response.ok) {
+                    throw new Error(result.error || 'Errore sconosciuto dal server.');
+                }
+                
+                // Se la risposta è un successo, mostra il link
+                resultDiv.innerHTML = `
+                    <p><strong>Pagina generata con successo!</strong></p>
+                    <p>Copia questo link e incollalo nello scraper di KitchenOwl:</p>
+                    <a href="${result.recipeUrl}" target="_blank">${result.recipeUrl}</a>
+                `;
+                resultDiv.className = 'success';
+                resultDiv.style.display = 'block';
+                urlInput.value = '';
+                textInput.value = '';
+
+            } catch (error) {
+                // Questa sezione cattura sia errori di rete sia errori inviati da n8n
+                console.error('Errore durante la chiamata al webhook:', error);
+                resultDiv.innerHTML = `
+                    <p><strong>Si è verificato un errore!</strong></p>
+                    <p>${error.message}</p>
+                `;
+                resultDiv.className = 'error';
+                resultDiv.style.display = 'block';
+            } finally {
+                // Riabilita il pulsante in ogni caso
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Genera Pagina Ricetta';
+            }
+        });
+    </script>
+
+</body>
+</html>
